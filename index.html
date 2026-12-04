@@ -1,0 +1,59 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111827">
+  <title>Restaurant Manager</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+</head>
+<body>
+
+  <div class="app">
+
+    <aside class="sidebar">
+      <h2>🍽️ Restaurant Manager</h2>
+
+      <nav>
+        <button class="active" data-page="dashboard">Dashboard</button>
+        <button data-page="waiting">Waiting List</button>
+        <button data-page="tables">Table Management</button>
+        <button data-page="orders">Orders</button>
+        <button data-page="billing">Billing</button>
+        <button data-page="history">Order History</button>
+        <button data-page="sales">Daily Sales Report</button>
+        <button data-page="settings">Settings</button>
+      </nav>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">Dashboard</h1>
+          <p>Restaurant Management System</p>
+        </div>
+        <span class="status">● System Ready</span>
+      </header>
+
+      <div id="page-content"></div>
+    </main>
+
+  </div>
+
+  <script src="script.js"></script>
+  <script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./service-worker.js")
+        .then(() => console.log("Offline support enabled!"))
+        .catch(error => console.error("Service Worker Error:", error));
+    });
+  }
+</script>
+</body>
+</html>

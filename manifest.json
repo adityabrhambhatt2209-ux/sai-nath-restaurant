@@ -1,0 +1,19 @@
+{
+  "name": "Sai Nath Restaurant Manager",
+  "short_name": "Sai Nath",
+  "description": "Restaurant Management App",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111827",
+  "theme_color": "#111827",
+  "orientation": "portrait",
+"icons": [
+  {
+    "src": "icon.svg",
+    "sizes": "any",
+    "type": "image/svg+xml",
+    "purpose": "any"
+  }
+]
+}
