@@ -1236,7 +1236,13 @@ function removeWaitingCustomer(id) {
 Navigation
 
 function openPage(page) {
+  // Keep Logout outside the sidebar
+  const logoutButton = document.getElementById("logout-button");
+  const logoutHolder = document.getElementById("logout-holder");
 
+  if (logoutButton && logoutHolder) {
+    logoutHolder.appendChild(logoutButton);
+  }
   // Pages available to Staff
  const staffPages = [
   "dashboard",
@@ -1248,11 +1254,7 @@ function openPage(page) {
 ];
 
   // Restrict Staff to operational pages
-  const logoutButton = document.getElementById("logout-button");
-
-if (logoutButton && page !== "settings") {
-  document.querySelector(".sidebar").appendChild(logoutButton);
-}
+  
   if (
     window.currentUserRole !== "owner" &&
     !staffPages.includes(page)
