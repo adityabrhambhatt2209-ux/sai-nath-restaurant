@@ -860,3 +860,6 @@ button {
 #page-content #logout-button:hover {
   background: #b91c1c;
 }
+.sidebar #logout-button {
+  display: none !important;
+}

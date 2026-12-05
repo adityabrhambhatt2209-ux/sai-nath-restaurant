@@ -8,6 +8,7 @@ const auth = window.firebaseAuth;
 const db = window.firebaseDB;
 const api = window.firebaseApi;
 let unsubscribeTables = null;
+let unsubscribeMenu = null;
 
 async function startTablesSync() {
   if (unsubscribeTables) {
@@ -77,6 +78,64 @@ async function startTablesSync() {
     console.error("Could not initialize tables:", error);
   }
 }
+
+async function startMenuSync() {
+  if (unsubscribeMenu) {
+    unsubscribeMenu();
+  }
+
+  const menuRef = api.collection(
+    db, "restaurants", "sai-nath", "menu"
+  );
+
+  try {
+    const snapshot = await api.getDocs(menuRef);
+
+    // Add the original 36 items only if Firestore is empty
+    if (snapshot.empty) {
+      await Promise.all(
+        originalMenu.map(item =>
+          api.setDoc(
+            api.doc(menuRef, String(item.id)),
+            item
+          )
+        )
+      );
+    }
+
+    // Listen for menu changes across all devices
+    unsubscribeMenu = api.onSnapshot(
+      menuRef,
+      snapshot => {
+        menu = snapshot.docs
+          .map(document => ({
+            id: Number(document.id),
+            ...document.data()
+          }))
+          .sort((a, b) => a.id - b.id);
+
+        saveMenu();
+
+        if (
+          document.querySelector(
+            '[data-page="menu"].active'
+          )
+        ) {
+          showMenu();
+        }
+
+        console.log("Menu synced with Firebase.");
+      },
+      error => {
+        console.error("Menu sync error:", error);
+      }
+    );
+
+  } catch (error) {
+    console.error("Could not initialize menu:", error);
+  }
+}
+
 const loginScreen = document.getElementById("login-screen");
 const loginButton = document.getElementById("login-button");
 const loginError = document.getElementById("login-error");
@@ -116,6 +175,10 @@ api.onAuthStateChanged(auth, async (user) => {
   unsubscribeTables();
   unsubscribeTables = null;
 }
+if (unsubscribeMenu) {
+  unsubscribeMenu();
+  unsubscribeMenu = null;
+}
     appScreen.style.display = "none";
     loginScreen.style.display = "flex";
     loginButton.disabled = false;
@@ -140,6 +203,7 @@ api.onAuthStateChanged(auth, async (user) => {
 
     window.currentUserRole = role;
     startTablesSync();
+    startMenuSync();
 // Show or hide navigation based on account role
 const ownerOnlyPages = [
   "billing",
@@ -527,6 +591,7 @@ function safeText(value) {
 }
 
 // Food Menu
+
 function showMenu() {
   pageContent.innerHTML = `
     <section class="page-section">
@@ -558,7 +623,8 @@ function showMenu() {
   document.getElementById("menu-search").addEventListener("input", renderMenuItems);
   document.getElementById("menu-category").addEventListener("change", renderMenuItems);
 
-  document.getElementById("add-menu-form").addEventListener("submit", event => {
+  // Add new food item to Firebase
+  document.getElementById("add-menu-form").addEventListener("submit", async event => {
     event.preventDefault();
 
     const name = document.getElementById("food-name").value.trim();
@@ -567,19 +633,25 @@ function showMenu() {
 
     if (!name || !Number.isFinite(price) || price < 0) return;
 
-    menu.push({
-      id: Date.now(),
-      name,
-      price,
-      category
-    });
+    const id = Date.now();
 
-    saveMenu();
-    showMenu();
+    try {
+      await api.setDoc(
+        api.doc(db, "restaurants", "sai-nath", "menu", String(id)),
+        { id, name, price, category }
+      );
+
+      document.getElementById("add-menu-form").reset();
+
+    } catch (error) {
+      alert("Could not add food item. Please try again.");
+      console.error(error);
+    }
   });
 
   renderMenuItems();
 }
+
 
 function renderMenuItems() {
   const search = document.getElementById("menu-search").value.toLowerCase();
@@ -607,7 +679,7 @@ function renderMenuItems() {
     : "<p>No food items found.</p>";
 }
 
-function editMenuItem(id) {
+async function editMenuItem(id) {
   const item = menu.find(i => i.id === id);
   if (!item) return;
 
@@ -627,28 +699,48 @@ function editMenuItem(id) {
   const newPrice = Number(price);
   const newCategory = category.trim();
 
-  if (!newName || !Number.isFinite(newPrice) || newPrice < 0 ||
-      !categories.includes(newCategory)) {
+  if (
+    !newName ||
+    !Number.isFinite(newPrice) ||
+    newPrice < 0 ||
+    !categories.includes(newCategory)
+  ) {
     alert("Please enter a valid name, price and category.");
     return;
   }
 
-  item.name = newName;
-  item.price = newPrice;
-  item.category = newCategory;
+  try {
+    await api.updateDoc(
+      api.doc(db, "restaurants", "sai-nath", "menu", String(id)),
+      {
+        name: newName,
+        price: newPrice,
+        category: newCategory
+      }
+    );
 
-  saveMenu();
-  showMenu();
+  } catch (error) {
+    alert("Could not update food item. Please try again.");
+    console.error("Menu update error:", error);
+  }
 }
 
-function deleteMenuItem(id) {
+
+
+async function deleteMenuItem(id) {
   const item = menu.find(i => i.id === id);
   if (!item) return;
 
   if (confirm(`Delete ${item.name} from the menu?`)) {
-    menu = menu.filter(i => i.id !== id);
-    saveMenu();
-    showMenu();
+    try {
+      await api.deleteDoc(
+        api.doc(db, "restaurants", "sai-nath", "menu", String(id))
+      );
+
+    } catch (error) {
+      alert("Could not delete food item. Please try again.");
+      console.error("Menu delete error:", error);
+    }
   }
 }
 
