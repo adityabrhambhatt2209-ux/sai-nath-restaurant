@@ -1156,6 +1156,11 @@ function openPage(page) {
 ];
 
   // Restrict Staff to operational pages
+  const logoutButton = document.getElementById("logout-button");
+
+if (logoutButton && page !== "settings") {
+  document.querySelector(".sidebar").appendChild(logoutButton);
+}
   if (
     window.currentUserRole !== "owner" &&
     !staffPages.includes(page)
@@ -1201,6 +1206,15 @@ function openPage(page) {
     showWaitingList();
   } else if (page === "menu") {
     showMenu();
+  } else if (page === "settings") {
+  showSettings();
+
+ const logoutButton = document.getElementById("logout-button");
+
+if (logoutButton) {
+  logoutButton.style.marginTop = "24px";
+  pageContent.appendChild(logoutButton);
+}
   } else {
     pageContent.innerHTML = `
       <section class="page-section">
@@ -1292,4 +1306,66 @@ function showDailySalesReport() {
       </div>
     </section>
   `;
+}
+
+function showSettings() {
+  pageContent.innerHTML = `
+    <section class="page-section">
+      <h2>Settings & Configuration</h2>
+      <p>Manage your restaurant application and account.</p>
+
+      <div class="settings-grid">
+
+        <div class="settings-card">
+          <h3>🍽️ Restaurant Information</h3>
+          <p><strong>Name:</strong> Sai Nath Restaurant</p>
+          <p><strong>Application:</strong> Restaurant Manager</p>
+          <p><strong>Tables:</strong> 26</p>
+        </div>
+
+        <div class="settings-card">
+          <h3>👤 Account Information</h3>
+          <p id="settings-email"></p>
+          <p id="settings-role"></p>
+          <p><strong>Authentication:</strong> Firebase</p>
+        </div>
+
+        <div class="settings-card">
+          <h3>☁️ Cloud Synchronization</h3>
+          <p><strong>Database:</strong> Firebase Firestore</p>
+          <p><strong>Table Sync:</strong> Active</p>
+          <p><strong>Other Data:</strong> Sync setup pending</p>
+        </div>
+
+        <div class="settings-card">
+          <h3>🔒 Security</h3>
+          <p>Secure account authentication</p>
+          <p>Owner and Staff access levels</p>
+          <p>Database access restrictions</p>
+        </div>
+
+        <div class="settings-card">
+          <h3>📱 Application</h3>
+          <p><strong>Name:</strong> Sai Nath Restaurant Manager</p>
+          <p><strong>Version:</strong> 1.0.0</p>
+          <p><strong>Platform:</strong> Web App / PWA</p>
+        </div>
+
+        <div class="settings-card">
+          <h3>ℹ️ Support</h3>
+          <p>Restaurant Management System</p>
+          <p>Application settings and information</p>
+        </div>
+
+      </div>
+    </section>
+  `;
+
+  const user = auth.currentUser;
+
+  document.getElementById("settings-email").textContent =
+    "Email: " + (user?.email || "Not available");
+
+  document.getElementById("settings-role").textContent =
+    "Role: " + (window.currentUserRole || "Not available");
 }
