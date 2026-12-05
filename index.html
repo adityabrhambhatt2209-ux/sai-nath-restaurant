@@ -1,0 +1,150 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111827">
+  <title>Restaurant Manager</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+</head>
+<body>
+<div id="login-screen">
+  <div class="login-box">
+    <h1>🍽️ Sai Nath Restaurant</h1>
+    <h2>Staff Login</h2>
+
+    <input
+      type="email"
+      id="login-email"
+      placeholder="Email address"
+    >
+
+    <input
+      type="password"
+      id="login-password"
+      placeholder="Password"
+    >
+
+    <button id="login-button">Login</button>
+
+    <p id="login-error"></p>
+  </div>
+</div>
+  <div class="app">
+
+    <aside class="sidebar">
+      <h2>🍽️ Restaurant Manager</h2>
+
+      <nav>
+        <button class="active" data-page="dashboard">Dashboard</button>
+        <button data-page="waiting">Waiting List</button>
+        <button data-page="tables">Table Management</button>
+        <button data-page="orders">Orders</button>
+        <button data-page="billing">Billing</button>
+        <button data-page="history">Order History</button>
+        <button data-page="sales">Daily Sales Report</button>
+        <button data-page="settings">Settings</button>
+      </nav>
+            <button id="logout-button">Logout</button>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">Dashboard</h1>
+          <p>Restaurant Management System</p>
+        </div>
+        <span class="status">● System Ready</span>
+      </header>
+
+      <div id="page-content"></div>
+    </main>
+
+  </div>
+
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+
+  import {
+    getAuth,
+    signInWithEmailAndPassword,
+    onAuthStateChanged,
+    signOut
+  } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+  import {
+    getFirestore,
+    collection,
+    doc,
+    getDoc,
+    getDocs,
+    setDoc,
+    updateDoc,
+    deleteDoc,
+    onSnapshot,
+    query,
+    orderBy,
+    runTransaction,
+    serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyAi-PZnvGJBw9ekaYRROtl6gvdozUDMsKo",
+    authDomain: "sai-nath-restaurant-3eae7.firebaseapp.com",
+    projectId: "sai-nath-restaurant-3eae7",
+    storageBucket: "sai-nath-restaurant-3eae7.firebasestorage.app",
+    messagingSenderId: "126553731823",
+    appId: "1:126553731823:web:246dddfea5701bb264211a"
+  };
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+window.firebaseAuth = auth;
+window.firebaseDB = db;
+
+window.firebaseApi = {
+  signInWithEmailAndPassword,
+  onAuthStateChanged,
+  signOut,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  orderBy,
+  runTransaction,
+  serverTimestamp
+};
+
+console.log("Firebase connected successfully!");
+
+const script = document.createElement("script");
+script.src = "./script.js";
+document.body.appendChild(script);
+
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js")
+      .then(() => {
+        console.log("Offline support enabled!");
+      })
+      .catch(error => {
+        console.error("Service Worker Error:", error);
+      });
+  });
+}
+</script>
