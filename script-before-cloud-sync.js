@@ -1,0 +1,1211 @@
+
+// SAI NATH RESTAURANT MANAGER
+// ===================================
+// FIREBASE LOGIN AND ROLE CHECK
+// ===================================
+
+const auth = window.firebaseAuth;
+const db = window.firebaseDB;
+const api = window.firebaseApi;
+
+const loginScreen = document.getElementById("login-screen");
+const loginButton = document.getElementById("login-button");
+const loginError = document.getElementById("login-error");
+
+window.currentUserRole = null;
+
+loginButton.addEventListener("click", async () => {
+  const email = document.getElementById("login-email").value.trim();
+  const password = document.getElementById("login-password").value;
+
+  loginError.textContent = "";
+
+  if (!email || !password) {
+    loginError.textContent = "Please enter your email and password.";
+    return;
+  }
+
+  loginButton.disabled = true;
+  loginButton.textContent = "Logging in...";
+
+  try {
+    await api.signInWithEmailAndPassword(auth, email, password);
+  } catch (error) {
+    loginError.textContent = "Login failed. Please check your details.";
+    loginButton.disabled = false;
+    loginButton.textContent = "Login";
+  }
+});
+
+// Check signed-in user and their role
+api.onAuthStateChanged(auth, async (user) => {
+  const appScreen = document.querySelector(".app");
+
+  if (!user) {
+    window.currentUserRole = null;
+    appScreen.style.display = "none";
+    loginScreen.style.display = "flex";
+    loginButton.disabled = false;
+    loginButton.textContent = "Login";
+    return;
+  }
+
+  try {
+    const userDoc = await api.getDoc(
+      api.doc(db, "users", user.uid)
+    );
+
+    if (!userDoc.exists()) {
+      throw new Error("User role not found.");
+    }
+
+    const role = userDoc.data().role;
+
+    if (role !== "owner" && role !== "staff") {
+      throw new Error("Invalid user role.");
+    }
+
+    window.currentUserRole = role;
+// Show or hide navigation based on account role
+const ownerOnlyPages = [
+  "billing",
+  "sales",
+  "settings"
+];
+
+document.querySelectorAll(".sidebar nav button").forEach(button => {
+  if (ownerOnlyPages.includes(button.dataset.page)) {
+    button.style.display =
+      role === "owner" ? "" : "none";
+  }
+});
+    loginScreen.style.display = "none";
+    appScreen.style.display = "flex";
+
+    console.log("Logged in successfully as:", role);
+
+  } catch (error) {
+    loginError.textContent =
+      "Account role could not be verified. Contact the owner.";
+
+    await api.signOut(auth);
+  }
+});
+// Logout button
+document.getElementById("logout-button").addEventListener("click", async () => {
+  try {
+    await api.signOut(auth);
+    console.log("Logged out successfully.");
+  } catch (error) {
+    alert("Could not log out. Please try again.");
+    console.error(error);
+  }
+});
+const pageTitle = document.getElementById("page-title");
+const pageContent = document.getElementById("page-content");
+const navButtons = document.querySelectorAll(".sidebar button");
+
+const categories = [
+  "Bhaji Pav",
+  "Basmati Dehradun",
+  "Cheesy Cheese Special",
+  "Paneer Special",
+  "Side Dish"
+];
+
+// Restaurant tables
+let tables = JSON.parse(localStorage.getItem("restaurantTables")) ||
+  Array.from({ length: 26 }, (_, i) => ({
+    id: i + 1,
+    name: `Table ${i + 1}`,
+    status: "Available"
+  }));
+
+// Original restaurant menu
+const originalMenu = [
+  ["Pav Bhaji",120,0],
+  ["Green Pav Bhaji",140,0],
+  ["Cheese Pav Bhaji",150,0],
+  ["Paneer Pav Bhaji",150,0],
+  ["Jain Pav Bhaji",140,0],
+  ["Khada Pav Bhaji",150,0],
+  ["Only Bhaji",100,0],
+  ["Masala Pav Gravy",120,0],
+  ["Cheese Butter Masala Pav",150,0],
+  ["Masala Pav Dry",70,0],
+  ["Extra Pav",40,0],
+
+  ["Veg. Pulav",120,1],
+  ["Green Pulav",140,1],
+  ["Cheese Pulav",150,1],
+  ["Paneer Pulav",150,1],
+  ["Sp. Pulav",180,1],
+  ["Sp. Gravy Pulav",200,1],
+  ["Rabadi Pulav",250,1],
+
+  ["Cheese Angoori",200,2],
+  ["Cheese Rabadi",200,2],
+  ["Kaju Paneer",200,2],
+  ["Kaju Lasan Bhaji",200,2],
+  ["Cocktail Bhaji",200,2],
+  ["Cheese Paneer Tukda",200,2],
+  ["Sp. PPC Pav",150,2],
+  ["Cheese Laziz",250,2],
+
+  ["Cheese Paneer Gotala Bhaji Green Gravy",180,3],
+  ["Cheese Paneer Gotala Bhaji Red Gravy",180,3],
+  ["Pulav Bhaji",130,3],
+  ["Cheese Pulav Bhaji",150,3],
+  ["Cheese Papad Bhaji",150,3],
+  ["Sp. Khada Bhaji",180,3],
+  ["Dudhsav Bhaji",150,3],
+  ["Dudhsav Bhaji Cheese",180,3],
+
+  ["Papad",10,4],
+  ["Lasan Chutney",50,4],
+  ["Kathiyawadi Gorvu",20,4]
+].map((item, index) => ({
+  id: index + 1,
+  name: item[0],
+  price: item[1],
+  category: categories[item[2]]
+}));
+
+// Load saved menu, or use original menu
+let menu = JSON.parse(localStorage.getItem("restaurantMenu")) || originalMenu;
+
+function saveTables() {
+  localStorage.setItem("restaurantTables", JSON.stringify(tables));
+}
+
+function saveMenu() {
+  localStorage.setItem("restaurantMenu", JSON.stringify(menu));
+}
+
+// Dashboard
+
+function showDashboard() {
+  const isOwner = window.currentUserRole === "owner";
+
+  const availableTables = tables.filter(
+    t => t.status === "Available"
+  ).length;
+
+  const occupiedTables = tables.filter(
+    t => t.status === "Occupied"
+  ).length;
+
+  const activeOrders = Object.values(tableOrders)
+    .filter(order => Array.isArray(order) && order.length > 0)
+    .length;
+
+  const waitingCount = waitingCustomers.reduce(
+    (sum, customer) => sum + Number(customer.count || 0),
+    0
+  );
+
+  const cards = (items) => items.map(item => `
+    <div class="dashboard-card">
+      <div class="dashboard-card-icon">${item.icon}</div>
+      <div class="dashboard-card-title">${item.title}</div>
+      <div class="dashboard-card-value">${item.value}</div>
+      <div class="dashboard-card-note">${item.note}</div>
+    </div>
+  `).join("");
+
+  if (!isOwner) {
+    pageContent.innerHTML = `
+      <section class="page-section dashboard-page">
+        <h2>Restaurant Operations</h2>
+        <p class="dashboard-subtitle">
+          Welcome to Sai Nath Restaurant
+        </p>
+
+        <div class="dashboard-grid">
+          ${cards([
+            {
+              icon: "🟢",
+              title: "Available Tables",
+              value: availableTables,
+              note: "Ready for customers"
+            },
+            {
+              icon: "🔴",
+              title: "Occupied Tables",
+              value: occupiedTables,
+              note: "Currently in use"
+            },
+            {
+              icon: "🍽️",
+              title: "Active Orders",
+              value: activeOrders,
+              note: "Orders being prepared"
+            },
+            {
+              icon: "👥",
+              title: "People Waiting",
+              value: waitingCount,
+              note: "Customers in waiting list"
+            }
+          ])}
+        </div>
+      </section>
+    `;
+    return;
+  }
+
+  const now = new Date();
+  const today = now.toDateString();
+
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
+
+  const todayBills = completedOrders.filter(bill =>
+    bill.createdAt &&
+    new Date(bill.createdAt).toDateString() === today
+  );
+
+  const monthBills = completedOrders.filter(bill => {
+    if (!bill.createdAt) return false;
+
+    const date = new Date(bill.createdAt);
+
+    return date.getMonth() === currentMonth &&
+           date.getFullYear() === currentYear;
+  });
+
+  const todayRevenue = todayBills.reduce(
+    (sum, bill) => sum + Number(bill.total || 0), 0
+  );
+
+  const monthRevenue = monthBills.reduce(
+    (sum, bill) => sum + Number(bill.total || 0), 0
+  );
+
+  const totalRevenue = completedOrders.reduce(
+    (sum, bill) => sum + Number(bill.total || 0), 0
+  );
+
+  const averageBill = completedOrders.length
+    ? totalRevenue / completedOrders.length
+    : 0;
+
+  const peopleServed = completedOrders.reduce(
+    (sum, bill) => sum + Number(bill.customerCount || 0), 0
+  );
+
+  const money = amount =>
+    "₹" + amount.toLocaleString("en-IN", {
+      maximumFractionDigits: 2
+    });
+
+  const popularItems = {};
+
+  completedOrders.forEach(bill => {
+    (bill.items || []).forEach(item => {
+      popularItems[item.name] =
+        (popularItems[item.name] || 0) +
+        Number(item.quantity || 0);
+    });
+  });
+
+  const topItems = Object.entries(popularItems)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5);
+
+  pageContent.innerHTML = `
+    <section class="page-section dashboard-page">
+      <h2>Owner Dashboard</h2>
+      <p class="dashboard-subtitle">
+        Business overview and performance
+      </p>
+
+      <div class="dashboard-grid">
+        ${cards([
+          {
+            icon: "💰",
+            title: "Today's Revenue",
+            value: money(todayRevenue),
+            note: todayBills.length + " completed bills"
+          },
+          {
+            icon: "📈",
+            title: "This Month",
+            value: money(monthRevenue),
+            note: "Monthly earnings"
+          },
+          {
+            icon: "🧾",
+            title: "Total Orders",
+            value: completedOrders.length,
+            note: "Completed bills"
+          },
+          {
+            icon: "🏆",
+            title: "Total Revenue",
+            value: money(totalRevenue),
+            note: "All recorded bills"
+          },
+          {
+            icon: "🧮",
+            title: "Average Bill",
+            value: money(averageBill),
+            note: "Per completed order"
+          },
+          {
+            icon: "👥",
+            title: "People Served",
+            value: peopleServed || "Not tracked",
+            note: peopleServed
+              ? "Recorded customer count"
+              : "Available for future bills"
+          }
+        ])}
+      </div>
+
+      <div class="dashboard-panel">
+        <h3>Table Overview</h3>
+        <div class="dashboard-grid">
+          ${cards([
+            {
+              icon: "🟢",
+              title: "Available",
+              value: availableTables,
+              note: "Ready for customers"
+            },
+            {
+              icon: "🔴",
+              title: "Occupied",
+              value: occupiedTables,
+              note: "Currently in use"
+            }
+          ])}
+        </div>
+      </div>
+
+      <div class="dashboard-panel">
+        <h3>Most Popular Food Items</h3>
+        ${
+          topItems.length
+            ? topItems.map(([name, quantity], index) => `
+                <div class="dashboard-popular-item">
+                  <strong>${index + 1}. ${safeText(name)}</strong>
+                  <span>${quantity} sold</span>
+                </div>
+              `).join("")
+            : "<p>No completed sales yet.</p>"
+        }
+      </div>
+    </section>
+  `;
+}
+
+// Table Management
+function showTables() {
+  pageContent.innerHTML = `
+    <section class="page-section">
+      <h2>Table Management</h2>
+      <div class="table-grid">
+        ${tables.map(table => `
+          <div class="table-card ${table.status === "Available" ? "available" : "occupied"}">
+            <h3>${table.name}</h3>
+            <p>${table.status}</p>
+            <select onchange="changeTableStatus(${table.id}, this.value)">
+              <option value="Available" ${table.status === "Available" ? "selected" : ""}>Available</option>
+              <option value="Occupied" ${table.status === "Occupied" ? "selected" : ""}>Occupied</option>
+            </select>
+          </div>
+        `).join("")}
+      </div>
+    </section>
+  `;
+}
+
+
+function changeTableStatus(id, status) {
+  const table = tables.find(t => t.id === id);
+  if (table) {
+    table.status = status;
+    saveTables();
+    showTables();
+  }
+}
+
+// Protect text entered into the menu
+function safeText(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+// Food Menu
+function showMenu() {
+  pageContent.innerHTML = `
+    <section class="page-section">
+      <h2>Food Menu</h2>
+      <p>${menu.length} food items</p>
+
+      <div class="menu-controls">
+        <input id="menu-search" placeholder="Search food items...">
+        <select id="menu-category">
+          <option value="All">All Categories</option>
+          ${categories.map(c => `<option value="${safeText(c)}">${safeText(c)}</option>`).join("")}
+        </select>
+      </div>
+
+      <form id="add-menu-form" class="menu-form">
+        <h3>Add New Food Item</h3>
+        <input id="food-name" placeholder="Food name" required>
+        <input id="food-price" type="number" min="0" step="0.01" placeholder="Price in ₹" required>
+        <select id="food-category" required>
+          ${categories.map(c => `<option value="${safeText(c)}">${safeText(c)}</option>`).join("")}
+        </select>
+        <button type="submit">+ Add Food Item</button>
+      </form>
+
+      <div id="menu-list"></div>
+    </section>
+  `;
+
+  document.getElementById("menu-search").addEventListener("input", renderMenuItems);
+  document.getElementById("menu-category").addEventListener("change", renderMenuItems);
+
+  document.getElementById("add-menu-form").addEventListener("submit", event => {
+    event.preventDefault();
+
+    const name = document.getElementById("food-name").value.trim();
+    const price = Number(document.getElementById("food-price").value);
+    const category = document.getElementById("food-category").value;
+
+    if (!name || !Number.isFinite(price) || price < 0) return;
+
+    menu.push({
+      id: Date.now(),
+      name,
+      price,
+      category
+    });
+
+    saveMenu();
+    showMenu();
+  });
+
+  renderMenuItems();
+}
+
+function renderMenuItems() {
+  const search = document.getElementById("menu-search").value.toLowerCase();
+  const category = document.getElementById("menu-category").value;
+
+  const filtered = menu.filter(item =>
+    item.name.toLowerCase().includes(search) &&
+    (category === "All" || item.category === category)
+  );
+
+  document.getElementById("menu-list").innerHTML = filtered.length
+    ? filtered.map(item => `
+      <div class="menu-item">
+        <div>
+          <strong>${safeText(item.name)}</strong>
+          <p>${safeText(item.category)}</p>
+          <b>₹${Number(item.price).toFixed(2)}</b>
+        </div>
+        <div class="menu-actions">
+          <button type="button" onclick="editMenuItem(${item.id})">Edit</button>
+          <button type="button" onclick="deleteMenuItem(${item.id})">Delete</button>
+        </div>
+      </div>
+    `).join("")
+    : "<p>No food items found.</p>";
+}
+
+function editMenuItem(id) {
+  const item = menu.find(i => i.id === id);
+  if (!item) return;
+
+  const name = prompt("Enter food name:", item.name);
+  if (name === null) return;
+
+  const price = prompt("Enter food price:", item.price);
+  if (price === null) return;
+
+  const category = prompt(
+    "Enter category exactly as shown:\n" + categories.join("\n"),
+    item.category
+  );
+  if (category === null) return;
+
+  const newName = name.trim();
+  const newPrice = Number(price);
+  const newCategory = category.trim();
+
+  if (!newName || !Number.isFinite(newPrice) || newPrice < 0 ||
+      !categories.includes(newCategory)) {
+    alert("Please enter a valid name, price and category.");
+    return;
+  }
+
+  item.name = newName;
+  item.price = newPrice;
+  item.category = newCategory;
+
+  saveMenu();
+  showMenu();
+}
+
+function deleteMenuItem(id) {
+  const item = menu.find(i => i.id === id);
+  if (!item) return;
+
+  if (confirm(`Delete ${item.name} from the menu?`)) {
+    menu = menu.filter(i => i.id !== id);
+    saveMenu();
+    showMenu();
+  }
+}
+
+//
+// TABLE-WISE ORDER MANAGEMENT
+
+let tableOrders = JSON.parse(
+  localStorage.getItem("restaurantOrders")
+) || {};
+
+let selectedTable = 1;
+// COMPLETED ORDER HISTORY
+
+let completedOrders = JSON.parse(
+  localStorage.getItem("completedOrders")
+) || [];
+let waitingCustomers = JSON.parse(
+  localStorage.getItem("waitingCustomers")
+) || [];
+
+function saveWaitingCustomers() {
+  localStorage.setItem(
+    "waitingCustomers",
+    JSON.stringify(waitingCustomers)
+  );
+}
+function saveCompletedOrders() {
+  localStorage.setItem(
+    "completedOrders",
+    JSON.stringify(completedOrders)
+  );
+}
+function saveOrders() {
+  localStorage.setItem(
+    "restaurantOrders",
+    JSON.stringify(tableOrders)
+  );
+}
+
+function showOrders() {
+  const currentOrder = tableOrders[selectedTable] || [];
+
+  pageContent.innerHTML = `
+    <section class="page-section">
+      <h2>Create Table Order</h2>
+
+      <label>Select Table</label>
+      <select id="order-table">
+        ${tables.map(t => `
+          <option value="${t.id}" ${t.id === selectedTable ? "selected" : ""}>
+            ${safeText(t.name)}
+          </option>
+        `).join("")}
+      </select>
+
+      <h3 style="margin-top:25px">Add Food Item</h3>
+
+      <select id="order-food">
+        ${menu.map(item => `
+          <option value="${item.id}">
+            ${safeText(item.name)} - ₹${Number(item.price).toFixed(2)}
+          </option>
+        `).join("")}
+      </select>
+
+      <button onclick="addOrderItem()">Add Item</button>
+
+      <h3 style="margin-top:25px">Current Order</h3>
+
+      <div id="order-items"></div>
+      <h2 id="order-total">Total: ₹0.00</h2>
+    </section>
+  `;
+
+  document.getElementById("order-table").addEventListener("change", e => {
+    selectedTable = Number(e.target.value);
+    showOrders();
+  });
+
+  renderOrderItems();
+
+}
+
+function addOrderItem() {
+  const foodId = Number(document.getElementById("order-food").value);
+  const food = menu.find(item => item.id === foodId);
+
+  if (!food) return;
+
+  if (!tableOrders[selectedTable]) {
+    tableOrders[selectedTable] = [];
+  }
+
+  const existing = tableOrders[selectedTable].find(
+    item => item.foodId === foodId
+  );
+
+  if (existing) {
+    existing.quantity++;
+  } else {
+    tableOrders[selectedTable].push({
+      foodId: food.id,
+      name: food.name,
+      price: Number(food.price),
+      quantity: 1
+    });
+  }
+
+ const table = tables.find(t => t.id === selectedTable);
+if (table) {
+  table.status = "Occupied";
+  saveTables();
+}
+
+saveOrders();
+showOrders();
+}
+
+function renderOrderItems() {
+  const items = tableOrders[selectedTable] || [];
+
+  document.getElementById("order-items").innerHTML =
+    items.length ? items.map(item => `
+      <div class="menu-item">
+        <div>
+          <strong>${safeText(item.name)}</strong>
+          <p>₹${Number(item.price).toFixed(2)} × ${item.quantity}</p>
+          <b>₹${(item.price * item.quantity).toFixed(2)}</b>
+        </div>
+
+        <div class="menu-actions">
+          <button onclick="changeOrderQuantity(${item.foodId}, 1)">+</button>
+          <button onclick="changeOrderQuantity(${item.foodId}, -1)">−</button>
+          <button onclick="removeOrderItem(${item.foodId})">Remove</button>
+        </div>
+      </div>
+    `).join("") : "<p>No items added yet.</p>";
+
+  const total = items.reduce(
+    (sum, item) => sum + item.price * item.quantity, 0
+  );
+
+  document.getElementById("order-total").textContent =
+    `Total: ₹${total.toFixed(2)}`;
+}
+
+function changeOrderQuantity(foodId, amount) {
+  const items = tableOrders[selectedTable] || [];
+  const item = items.find(i => i.foodId === foodId);
+
+  if (!item) return;
+
+  item.quantity += amount;
+
+  if (item.quantity <= 0) {
+    tableOrders[selectedTable] = items.filter(
+      i => i.foodId !== foodId
+    );
+  }
+
+if (tableOrders[selectedTable].length === 0) {
+  const table = tables.find(t => t.id === selectedTable);
+
+  if (table) {
+    table.status = "Available";
+    saveTables();
+  }
+}
+
+saveOrders();
+showOrders();
+}
+
+function removeOrderItem(foodId) {
+  tableOrders[selectedTable] =
+    (tableOrders[selectedTable] || []).filter(
+      item => item.foodId !== foodId
+    );
+
+ if (tableOrders[selectedTable].length === 0) {
+  const table = tables.find(t => t.id === selectedTable);
+
+  if (table) {
+    table.status = "Available";
+    saveTables();
+  }
+}
+
+saveOrders();
+showOrders();
+}
+
+ 
+// BILLING AND CHECKOUT
+
+function showBilling() {
+  pageContent.innerHTML = `
+    <section class="page-section">
+      <h2>Billing & Checkout</h2>
+
+      <label>Select Table</label>
+      <select id="billing-table">
+        ${tables.map(t => `
+          <option value="${t.id}">
+            ${safeText(t.name)}
+          </option>
+        `).join("")}
+      </select>
+
+      <h3 style="margin-top:25px">Order Summary</h3>
+
+      <div id="billing-items"></div>
+
+      <h2 id="billing-total">Total: ₹0.00</h2>
+
+      <button id="checkout-button" disabled>
+        Complete Checkout
+      </button>
+    </section>
+  `;
+
+  document.getElementById("billing-table")
+    .addEventListener("change", event => {
+      selectedTable = Number(event.target.value);
+      renderBilling();
+    });
+
+  renderBilling();
+document.getElementById("checkout-button")
+  .addEventListener("click", completeCheckout);
+}
+function completeCheckout() {
+  const items = tableOrders[selectedTable] || [];
+
+  if (items.length === 0) {
+    alert("There are no items to checkout.");
+    return;
+  }
+
+  const total = items.reduce(
+    (sum, item) => sum + Number(item.price) * item.quantity,
+    0
+  );
+
+  const table = tables.find(t => t.id === selectedTable);
+
+  const bill = {
+  tableName: table.name,
+  items: items.map(item => ({ ...item })),
+  total: total,
+  date: new Date().toLocaleString(),
+  createdAt: new Date().toISOString()
+};
+  completedOrders.push(bill);
+  saveCompletedOrders();
+
+  tableOrders[selectedTable] = [];
+  localStorage.setItem("restaurantOrders", JSON.stringify(tableOrders));
+
+  table.status = "Available";
+  localStorage.setItem("restaurantTables", JSON.stringify(tables));
+
+  renderBilling();
+
+  alert("Checkout completed successfully!");
+}
+function renderBilling() {
+  const items = tableOrders[selectedTable] || [];
+
+  document.getElementById("billing-items").innerHTML =
+    items.length ? items.map(item => `
+      <div class="menu-item">
+        <div>
+          <strong>${safeText(item.name)}</strong>
+          <p>₹${Number(item.price).toFixed(2)} × ${item.quantity}</p>
+          <b>₹${(item.price * item.quantity).toFixed(2)}</b>
+        </div>
+      </div>
+    `).join("") : "<p>No orders for this table.</p>";
+
+  const total = items.reduce(
+    (sum, item) => sum + item.price * item.quantity, 0
+  );
+
+  document.getElementById("billing-total").textContent =
+    `Total: ₹${total.toFixed(2)}`;
+
+ document.getElementById("checkout-button").disabled = false;
+document.getElementById("checkout-button").style.background = "green";
+document.getElementById("checkout-button").style.color = "white";
+}
+
+function showOrderHistory() {
+  const isOwner = window.currentUserRole === "owner";
+
+  // Owner sees all bills; staff sees only the latest 15.
+  const visibleBills = [...completedOrders]
+    .reverse()
+    .slice(0, isOwner ? completedOrders.length : 30);
+
+  pageContent.innerHTML = `
+    <section class="page-section history-page">
+      <h2>Completed Orders</h2>
+      <p class="dashboard-subtitle">
+        ${isOwner
+          ? "View all completed restaurant bills"
+          : "View the 15 most recent completed bills"}
+      </p>
+
+      ${isOwner ? `
+        <div class="history-summary">
+          <div class="history-summary-card">
+            <span>Total Completed Bills</span>
+            <strong>${completedOrders.length}</strong>
+          </div>
+          <div class="history-summary-card">
+            <span>Total Recorded Revenue</span>
+            <strong>₹${completedOrders.reduce(
+              (sum, bill) => sum + Number(bill.total || 0), 0
+            ).toLocaleString("en-IN", {
+              minimumFractionDigits: 2
+            })}</strong>
+          </div>
+        </div>
+      ` : ""}
+
+      <input
+        type="search"
+        id="history-search"
+        placeholder="Search by table, date or food item..."
+      >
+
+      <div id="history-list"></div>
+    </section>
+  `;
+
+  const historyList = document.getElementById("history-list");
+  const searchInput = document.getElementById("history-search");
+
+  function renderHistory(searchText = "") {
+    const search = searchText.toLowerCase().trim();
+
+    const filteredBills = visibleBills.filter(bill => {
+      const searchableText = [
+        bill.tableName || "",
+        bill.date || "",
+        ...(bill.items || []).map(item => item.name || "")
+      ].join(" ").toLowerCase();
+
+      return searchableText.includes(search);
+    });
+
+    if (filteredBills.length === 0) {
+      historyList.innerHTML = `
+        <p class="history-empty">
+          No matching completed bills found.
+        </p>
+      `;
+      return;
+    }
+
+    historyList.innerHTML = filteredBills.map(bill => `
+      <details class="history-card">
+        <summary>
+          <div class="history-card-heading">
+            <div>
+              <h3>${safeText(bill.tableName || "Unknown Table")}</h3>
+              <p>${safeText(bill.date || "Date unavailable")}</p>
+            </div>
+            <div class="history-total">
+              ₹${Number(bill.total || 0).toLocaleString("en-IN", {
+                minimumFractionDigits: 2
+              })}
+            </div>
+          </div>
+          <span class="history-expand">View bill details ▾</span>
+        </summary>
+
+        <div class="history-details">
+          ${(bill.items || []).map(item => `
+            <div class="history-item">
+              <span>${safeText(item.name || "Item")}</span>
+              <span>× ${Number(item.quantity || 0)}</span>
+              <strong>
+                ₹${(
+                  Number(item.price || 0) *
+                  Number(item.quantity || 0)
+                ).toFixed(2)}
+              </strong>
+            </div>
+          `).join("")}
+
+          <div class="history-grand-total">
+            <span>Final Bill Total</span>
+            <strong>
+              ₹${Number(bill.total || 0).toLocaleString("en-IN", {
+                minimumFractionDigits: 2
+              })}
+            </strong>
+          </div>
+        </div>
+      </details>
+    `).join("");
+  }
+
+  searchInput.addEventListener("input", () => {
+    renderHistory(searchInput.value);
+  });
+
+  renderHistory();
+}
+
+function showWaitingList() {
+  pageContent.innerHTML = `
+    <section class="page-section">
+      <h2>Waiting List</h2>
+
+      <div class="menu-form">
+        <h3>Add Customer</h3>
+
+        <input id="customer-name" placeholder="Customer Name">
+
+        <input id="customer-count"
+          type="number"
+          min="1"
+          placeholder="Number of People">
+
+        <button id="add-waiting-button">
+  Add to Waiting List
+</button>
+      </div>
+
+      <div id="waiting-list"></div>
+    </section>
+  `;
+
+ renderWaitingList();
+
+document.getElementById("add-waiting-button")
+  .addEventListener("click", addWaitingCustomer);
+}
+function addWaitingCustomer() {
+  const name = document.getElementById("customer-name").value.trim();
+  const count = Number(document.getElementById("customer-count").value);
+
+  if (!name || !Number.isInteger(count) || count < 1) {
+    alert("Please enter a valid name and number of people.");
+    return;
+  }
+
+  waitingCustomers.push({
+    id: Date.now(),
+    name: name,
+    count: count,
+    status: "Waiting",
+    time: new Date().toLocaleTimeString()
+  });
+
+  saveWaitingCustomers();
+  renderWaitingList();
+}
+function renderWaitingList() {
+  const list = document.getElementById("waiting-list");
+
+  if (waitingCustomers.length === 0) {
+    list.innerHTML = "<p>No customers waiting.</p>";
+    return;
+  }
+
+  list.innerHTML = waitingCustomers.map(customer => `
+    <div class="menu-item">
+      <div>
+        <strong>${safeText(customer.name)}</strong>
+        <p>People: ${customer.count}</p>
+        <p>Arrival: ${safeText(customer.time)}</p>
+        <b>${safeText(customer.status)}</b>
+      </div>
+
+      <button onclick="removeWaitingCustomer(${customer.id})">
+        Remove
+      </button>
+    </div>
+  `).join("");
+}
+function removeWaitingCustomer(id) {
+  waitingCustomers = waitingCustomers.filter(
+    customer => customer.id !== id
+  );
+
+  saveWaitingCustomers();
+  renderWaitingList();
+}
+Navigation
+
+function openPage(page) {
+
+  // Pages available to Staff
+ const staffPages = [
+  "dashboard",
+  "waiting",
+  "tables",
+  "orders",
+  "menu",
+  "history"
+];
+
+  // Restrict Staff to operational pages
+  if (
+    window.currentUserRole !== "owner" &&
+    !staffPages.includes(page)
+  ) {
+    alert("You do not have permission to access this section.");
+    page = "dashboard";
+  }
+
+  navButtons.forEach(button => {
+    button.classList.toggle(
+      "active",
+      button.dataset.page === page
+    );
+  });
+
+  const titles = {
+    dashboard: "Dashboard",
+    waiting: "Waiting List",
+    tables: "Table Management",
+    orders: "Orders",
+    billing: "Billing",
+    history: "Order History",
+    settings: "Settings",
+    menu: "Food Menu",
+    sales: "Daily Sales Report"
+  };
+
+  pageTitle.textContent = titles[page] || "Dashboard";
+
+  if (page === "dashboard") {
+    showDashboard();
+  } else if (page === "tables") {
+    showTables();
+  } else if (page === "orders") {
+    showOrders();
+  } else if (page === "billing") {
+    showBilling();
+  } else if (page === "history") {
+    showOrderHistory();
+  } else if (page === "sales") {
+    showDailySalesReport();
+  } else if (page === "waiting") {
+    showWaitingList();
+  } else if (page === "menu") {
+    showMenu();
+  } else {
+    pageContent.innerHTML = `
+      <section class="page-section">
+        <h2>${titles[page]}</h2>
+        <p>This section will be developed next.</p>
+      </section>
+    `;
+  }
+}
+
+// Add menu navigation button
+const menuButton = document.createElement("button");
+menuButton.textContent = "Food Menu";
+menuButton.dataset.page = "menu";
+document.querySelector(".sidebar nav").insertBefore(
+  menuButton,
+  document.querySelector('[data-page="orders"]')
+);
+
+menuButton.addEventListener("click", () => openPage("menu"));
+
+navButtons.forEach(button => {
+  button.addEventListener("click", () => openPage(button.dataset.page));
+});
+
+// Start application
+saveTables();
+saveMenu();
+openPage("dashboard");
+function showDailySalesReport() {
+  const today = new Date().toLocaleDateString();
+
+  const todaysOrders = completedOrders.filter(order => {
+    const orderDate = order.createdAt
+      ? new Date(order.createdAt).toLocaleDateString()
+      : new Date(order.date).toLocaleDateString();
+
+    return orderDate === today;
+  });
+
+  const totalSales = todaysOrders.reduce(
+    (sum, order) => sum + Number(order.total || 0),
+    0
+  );
+
+  const totalOrders = todaysOrders.length;
+
+  const averageBill = totalOrders > 0
+    ? totalSales / totalOrders
+    : 0;
+
+  const dishSales = {};
+
+  todaysOrders.forEach(order => {
+    order.items.forEach(item => {
+      dishSales[item.name] =
+        (dishSales[item.name] || 0) + item.quantity;
+    });
+  });
+
+  const bestSellingDish = Object.entries(dishSales)
+    .sort((a, b) => b[1] - a[1])[0];
+
+  pageContent.innerHTML = `
+    <section class="page-section">
+      <h2>Daily Sales Report</h2>
+
+      <div class="menu-item">
+        <h3>Total Sales</h3>
+        <h2>₹${totalSales.toFixed(2)}</h2>
+      </div>
+
+      <div class="menu-item">
+        <h3>Completed Orders</h3>
+        <h2>${totalOrders}</h2>
+      </div>
+
+      <div class="menu-item">
+        <h3>Average Bill</h3>
+        <h2>₹${averageBill.toFixed(2)}</h2>
+      </div>
+
+      <div class="menu-item">
+        <h3>Best Selling Dish</h3>
+        <h2>${bestSellingDish
+          ? safeText(bestSellingDish[0]) + " (" + bestSellingDish[1] + ")"
+          : "No sales yet"}
+        </h2>
+      </div>
+    </section>
+  `;
+}

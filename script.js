@@ -7,7 +7,76 @@
 const auth = window.firebaseAuth;
 const db = window.firebaseDB;
 const api = window.firebaseApi;
+let unsubscribeTables = null;
 
+async function startTablesSync() {
+  if (unsubscribeTables) {
+    unsubscribeTables();
+  }
+
+  const tablesRef = api.collection(
+    db, "restaurants", "sai-nath", "tables"
+  );
+
+  try {
+    const snapshot = await api.getDocs(tablesRef);
+
+    // Create missing tables, without overwriting existing ones
+    const existingIds = new Set(
+      snapshot.docs.map(doc => Number(doc.id))
+    );
+
+    const createMissingTables = [];
+
+    for (let i = 1; i <= 26; i++) {
+      if (!existingIds.has(i)) {
+        createMissingTables.push(
+          api.setDoc(
+            api.doc(tablesRef, String(i)),
+            {
+              id: i,
+              name: `Table ${i}`,
+              status: "Available"
+            }
+          )
+        );
+      }
+    }
+
+    await Promise.all(createMissingTables);
+
+    // Listen for live changes from every device
+    unsubscribeTables = api.onSnapshot(
+      tablesRef,
+      snapshot => {
+        tables = snapshot.docs
+          .map(document => ({
+            id: Number(document.id),
+            ...document.data()
+          }))
+          .sort((a, b) => a.id - b.id);
+
+        saveTables();
+
+        if (
+          document.querySelector(
+            '[data-page="tables"].active'
+          )
+        ) {
+          showTables();
+        }
+
+        console.log("Tables synced with Firebase.");
+      },
+      error => {
+        console.error("Table sync error:", error);
+      }
+    );
+
+  } catch (error) {
+    console.error("Could not initialize tables:", error);
+  }
+}
 const loginScreen = document.getElementById("login-screen");
 const loginButton = document.getElementById("login-button");
 const loginError = document.getElementById("login-error");
@@ -43,6 +112,10 @@ api.onAuthStateChanged(auth, async (user) => {
 
   if (!user) {
     window.currentUserRole = null;
+    if (unsubscribeTables) {
+  unsubscribeTables();
+  unsubscribeTables = null;
+}
     appScreen.style.display = "none";
     loginScreen.style.display = "flex";
     loginButton.disabled = false;
@@ -66,6 +139,7 @@ api.onAuthStateChanged(auth, async (user) => {
     }
 
     window.currentUserRole = role;
+    startTablesSync();
 // Show or hide navigation based on account role
 const ownerOnlyPages = [
   "billing",
@@ -422,12 +496,22 @@ function showTables() {
 }
 
 
-function changeTableStatus(id, status) {
+async function changeTableStatus(id, status) {
   const table = tables.find(t => t.id === id);
-  if (table) {
-    table.status = status;
-    saveTables();
-    showTables();
+
+  if (!table) return;
+
+  try {
+    await api.updateDoc(
+      api.doc(db, "restaurants", "sai-nath", "tables", String(id)),
+      { status: status }
+    );
+
+    console.log("Table status updated in Firebase.");
+
+  } catch (error) {
+    alert("Could not update table. Please try again.");
+    console.error("Table update error:", error);
   }
 }
 
