@@ -155,11 +155,19 @@ body {
   }
 
   .sidebar nav {
-    flex-direction: row;
-    overflow-x: auto;
-    padding-bottom: 8px;
-  }
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  overflow: visible;
+  gap: 10px;
+  padding-bottom: 8px;
+}
 
+.sidebar nav button {
+  display: block;
+  width: 100%;
+  white-space: nowrap;
+}
   .sidebar button {
     white-space: nowrap;
   }

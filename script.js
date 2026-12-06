@@ -9,7 +9,8 @@ const db = window.firebaseDB;
 const api = window.firebaseApi;
 let unsubscribeTables = null;
 let unsubscribeMenu = null;
-
+let unsubscribeOrders = null;
+let unsubscribeCompletedOrders = null;
 async function startTablesSync() {
   if (unsubscribeTables) {
     unsubscribeTables();
@@ -136,6 +137,170 @@ async function startMenuSync() {
   }
 }
 
+async function startOrdersSync() {
+  if (unsubscribeOrders) {
+    unsubscribeOrders();
+  }
+
+  const ordersRef = api.collection(
+    db, "restaurants", "sai-nath", "orders"
+  );
+
+  try {
+    const snapshot = await api.getDocs(ordersRef);
+
+    // Preserve existing local orders if the cloud is empty
+    if (snapshot.empty) {
+      const uploads = Object.entries(tableOrders)
+        .filter(([tableId, items]) =>
+          Array.isArray(items) && items.length > 0
+        )
+        .map(([tableId, items]) =>
+          api.setDoc(
+            api.doc(ordersRef, String(tableId)),
+            {
+              tableId: Number(tableId),
+              tableName:
+                tables.find(t => t.id === Number(tableId))?.name ||
+                `Table ${tableId}`,
+              items: items.map(item => ({
+                ...item,
+                prepared: false
+              })),
+              updatedAt: api.serverTimestamp()
+            }
+          )
+        );
+
+      await Promise.all(uploads);
+    }
+
+    unsubscribeOrders = api.onSnapshot(
+      ordersRef,
+      snapshot => {
+        const syncedOrders = {};
+
+        snapshot.docs.forEach(document => {
+          const data = document.data();
+          syncedOrders[data.tableId] = data.items || [];
+        });
+
+        tableOrders = syncedOrders;
+
+        localStorage.setItem(
+          "restaurantOrders",
+          JSON.stringify(tableOrders)
+        );
+
+        if (
+  document.querySelector('[data-page="orders"].active')
+) {
+  showOrders();
+}
+
+if (
+  document.querySelector('[data-page="kot"].active')
+) {
+  showKOT();
+}
+
+        console.log("Orders synced with Firebase.");
+      },
+      error => {
+        console.error("Order sync error:", error);
+      }
+    );
+
+  } catch (error) {
+    console.error("Could not initialize order sync:", error);
+  }
+}
+
+async function startCompletedOrdersSync() {
+  if (unsubscribeCompletedOrders) {
+    unsubscribeCompletedOrders();
+    unsubscribeCompletedOrders = null;
+  }
+
+  const isOwner = window.currentUserRole === "owner";
+
+  const collectionName = isOwner
+    ? "completedOrders"
+    : "recentCompletedOrders";
+
+  const historyRef = api.collection(
+    db,
+    "restaurants",
+    "sai-nath",
+    collectionName
+  );
+
+  try {
+    // Migrate existing local bills to Firebase if the owner's
+    // full cloud history is still empty.
+    if (isOwner) {
+      const existingSnapshot = await api.getDocs(historyRef);
+
+      if (existingSnapshot.empty && completedOrders.length > 0) {
+        const uploads = completedOrders.map((bill, index) => {
+          const billId =
+            bill.billId || `old-${Date.now()}-${index}`;
+
+          return api.setDoc(
+            api.doc(historyRef, billId),
+            { ...bill, billId }
+          );
+        });
+
+        await Promise.all(uploads);
+      }
+    }
+
+    // Listen for live history updates
+    const historyQuery = api.query(
+      historyRef,
+      api.orderBy("createdAt", "desc")
+    );
+
+    unsubscribeCompletedOrders = api.onSnapshot(
+      historyQuery,
+      snapshot => {
+       completedOrders = snapshot.docs.map(document => ({
+  ...document.data(),
+  billId: document.id
+}));
+
+// Remove any duplicate bill IDs
+const uniqueBills = new Map();
+
+completedOrders.forEach(bill => {
+  uniqueBills.set(bill.billId, bill);
+});
+
+completedOrders = Array.from(uniqueBills.values());
+
+saveCompletedOrders();
+
+// Refresh history immediately if it is currently open
+if (
+  document.querySelector('[data-page="history"].active')
+) {
+  showOrderHistory();
+}
+
+        console.log("Completed order history synced.");
+      },
+      error => {
+        console.error("History sync error:", error);
+        alert("Could not load completed order history.");
+      }
+    );
+
+  } catch (error) {
+    console.error("Could not start history sync:", error);
+  }
+}
+
 const loginScreen = document.getElementById("login-screen");
 const loginButton = document.getElementById("login-button");
 const loginError = document.getElementById("login-error");
@@ -179,6 +344,14 @@ if (unsubscribeMenu) {
   unsubscribeMenu();
   unsubscribeMenu = null;
 }
+if (unsubscribeOrders) {
+  unsubscribeOrders();
+  unsubscribeOrders = null;
+}
+if (unsubscribeCompletedOrders) {
+  unsubscribeCompletedOrders();
+  unsubscribeCompletedOrders = null;
+}
     appScreen.style.display = "none";
     loginScreen.style.display = "flex";
     loginButton.disabled = false;
@@ -204,6 +377,8 @@ if (unsubscribeMenu) {
     window.currentUserRole = role;
     startTablesSync();
     startMenuSync();
+    startOrdersSync();
+    startCompletedOrdersSync();
 // Show or hide navigation based on account role
 const ownerOnlyPages = [
   "billing",
@@ -560,24 +735,53 @@ function showTables() {
 }
 
 
-async function changeTableStatus(id, status) {
-  const table = tables.find(t => t.id === id);
 
-  if (!table) return;
+async function changeTableStatus(id, status) {
+  const table = tables.find(t => Number(t.id) === Number(id));
+
+  if (!table) {
+    console.error("Table not found:", id);
+    return;
+  }
+
+  const previousStatus = table.status;
+
+  // Update the local table immediately
+  table.status = status;
+
+  localStorage.setItem(
+    "restaurantTables",
+    JSON.stringify(tables)
+  );
 
   try {
     await api.updateDoc(
-      api.doc(db, "restaurants", "sai-nath", "tables", String(id)),
+      api.doc(
+        db,
+        "restaurants",
+        "sai-nath",
+        "tables",
+        String(id)
+      ),
       { status: status }
     );
 
-    console.log("Table status updated in Firebase.");
+    console.log("Table status updated:", id, status);
 
   } catch (error) {
+    // Restore previous status if Firebase update fails
+    table.status = previousStatus;
+
+    localStorage.setItem(
+      "restaurantTables",
+      JSON.stringify(tables)
+    );
+
+    console.error("Table status update failed:", error);
     alert("Could not update table. Please try again.");
-    console.error("Table update error:", error);
   }
 }
+
 
 // Protect text entered into the menu
 function safeText(value) {
@@ -773,12 +977,43 @@ function saveCompletedOrders() {
     JSON.stringify(completedOrders)
   );
 }
-function saveOrders() {
+
+async function saveOrders(tableId = selectedTable) {
   localStorage.setItem(
     "restaurantOrders",
     JSON.stringify(tableOrders)
   );
+
+  const items = tableOrders[tableId] || [];
+  const orderRef = api.doc(
+    db,
+    "restaurants",
+    "sai-nath",
+    "orders",
+    String(tableId)
+  );
+
+  try {
+    if (items.length === 0) {
+      await api.deleteDoc(orderRef);
+    } else {
+      const table = tables.find(t => t.id === Number(tableId));
+
+      await api.setDoc(orderRef, {
+        tableId: Number(tableId),
+        tableName: table?.name || `Table ${tableId}`,
+        items: items.map(item => ({ ...item })),
+        updatedAt: api.serverTimestamp()
+      });
+    }
+
+    console.log("Orders saved to Firebase.");
+  } catch (error) {
+    console.error("Order sync error:", error);
+    alert("Order could not sync to the kitchen. Please check your connection.");
+  }
 }
+
 
 function showOrders() {
   const currentOrder = tableOrders[selectedTable] || [];
@@ -839,7 +1074,8 @@ function addOrderItem() {
   );
 
   if (existing) {
-    existing.quantity++;
+  existing.quantity++;
+  existing.prepared = false;
   } else {
     tableOrders[selectedTable].push({
       foodId: food.id,
@@ -894,7 +1130,7 @@ function changeOrderQuantity(foodId, amount) {
   if (!item) return;
 
   item.quantity += amount;
-
+item.prepared = false;
   if (item.quantity <= 0) {
     tableOrders[selectedTable] = items.filter(
       i => i.foodId !== foodId
@@ -936,6 +1172,7 @@ showOrders();
  
 // BILLING AND CHECKOUT
 
+
 function showBilling() {
   pageContent.innerHTML = `
     <section class="page-section">
@@ -944,7 +1181,9 @@ function showBilling() {
       <label>Select Table</label>
       <select id="billing-table">
         ${tables.map(t => `
-          <option value="${t.id}">
+          <option value="${t.id}" ${
+            Number(t.id) === Number(selectedTable) ? "selected" : ""
+          }>
             ${safeText(t.name)}
           </option>
         `).join("")}
@@ -962,21 +1201,36 @@ function showBilling() {
     </section>
   `;
 
-  document.getElementById("billing-table")
-    .addEventListener("change", event => {
-      selectedTable = Number(event.target.value);
-      renderBilling();
-    });
+  const billingTable = document.getElementById("billing-table");
+
+  billingTable.addEventListener("change", event => {
+    selectedTable = Number(event.target.value);
+    renderBilling();
+  });
+
+  // Ensure the displayed table matches the selected table
+  selectedTable = Number(billingTable.value);
 
   renderBilling();
-document.getElementById("checkout-button")
-  .addEventListener("click", completeCheckout);
+
+  document.getElementById("checkout-button")
+    .addEventListener("click", completeCheckout);
 }
-function completeCheckout() {
-  const items = tableOrders[selectedTable] || [];
+
+
+async function completeCheckout() {
+  const currentTableId = Number(selectedTable);
+const items = tableOrders[currentTableId] || [];
 
   if (items.length === 0) {
     alert("There are no items to checkout.");
+    return;
+  }
+
+  const table = tables.find(t => t.id === selectedTable);
+
+  if (!table) {
+    alert("Table not found.");
     return;
   }
 
@@ -985,28 +1239,85 @@ function completeCheckout() {
     0
   );
 
-  const table = tables.find(t => t.id === selectedTable);
-
   const bill = {
-  tableName: table.name,
-  items: items.map(item => ({ ...item })),
-  total: total,
-  date: new Date().toLocaleString(),
-  createdAt: new Date().toISOString()
-};
-  completedOrders.push(bill);
-  saveCompletedOrders();
+    tableName: table.name,
+    items: items.map(item => ({ ...item })),
+    total: total,
+    date: new Date().toLocaleString(),
+    createdAt: new Date().toISOString()
+  };
 
-  tableOrders[selectedTable] = [];
-  localStorage.setItem("restaurantOrders", JSON.stringify(tableOrders));
+  try {
+    // Create a unique bill ID
+    const fullHistoryRef = api.doc(
+      api.collection(db, "restaurants", "sai-nath", "completedOrders")
+    );
 
-  table.status = "Available";
-  localStorage.setItem("restaurantTables", JSON.stringify(tables));
+    const billId = fullHistoryRef.id;
+    bill.billId = billId;
 
-  renderBilling();
+    // Save the full bill for the owner
+    await api.setDoc(fullHistoryRef, bill);
 
-  alert("Checkout completed successfully!");
+    // Save a copy for staff history
+    const recentHistoryRef = api.doc(
+      db,
+      "restaurants",
+      "sai-nath",
+      "recentCompletedOrders",
+      billId
+    );
+
+    await api.setDoc(recentHistoryRef, bill);
+
+    // Keep only the latest 30 staff-visible bills
+    const recentCollection = api.collection(
+      db,
+      "restaurants",
+      "sai-nath",
+      "recentCompletedOrders"
+    );
+
+    const recentSnapshot = await api.getDocs(recentCollection);
+
+    const sortedBills = recentSnapshot.docs.sort(
+      (a, b) =>
+        String(b.data().createdAt || "").localeCompare(
+          String(a.data().createdAt || "")
+        )
+    );
+
+    const oldBills = sortedBills.slice(30);
+
+    await Promise.all(
+      oldBills.map(document => api.deleteDoc(document.ref))
+    );
+
+    // Keep the local copy too
+    completedOrders.push(bill);
+    saveCompletedOrders();
+if (
+  document.querySelector('[data-page="history"].active')
+) {
+  showOrderHistory();
 }
+    // Clear the active order
+    tableOrders[selectedTable] = [];
+    await saveOrders(selectedTable);
+
+    // Make the table available again
+    await changeTableStatus(selectedTable, "Available");
+
+    renderBilling();
+
+    alert("Checkout completed successfully!");
+
+  } catch (error) {
+    console.error("Checkout error:", error);
+    alert("Could not save the bill to the cloud. Please try again.");
+  }
+}
+
 function renderBilling() {
   const items = tableOrders[selectedTable] || [];
 
@@ -1036,10 +1347,24 @@ document.getElementById("checkout-button").style.color = "white";
 function showOrderHistory() {
   const isOwner = window.currentUserRole === "owner";
 
-  // Owner sees all bills; staff sees only the latest 15.
-  const visibleBills = [...completedOrders]
-    .reverse()
-    .slice(0, isOwner ? completedOrders.length : 30);
+  // Keep only one copy of each bill ID
+  const uniqueBills = new Map();
+
+  completedOrders.forEach((bill, index) => {
+    const id = bill.billId || `local-${index}`;
+    uniqueBills.set(id, bill);
+  });
+
+  const allBills = Array.from(uniqueBills.values())
+    .sort((a, b) =>
+      String(b.createdAt || "").localeCompare(
+        String(a.createdAt || "")
+      )
+    );
+
+  const visibleBills = isOwner
+    ? allBills
+    : allBills.slice(0, 30);
 
   pageContent.innerHTML = `
     <section class="page-section history-page">
@@ -1047,18 +1372,18 @@ function showOrderHistory() {
       <p class="dashboard-subtitle">
         ${isOwner
           ? "View all completed restaurant bills"
-          : "View the 15 most recent completed bills"}
+          : "View the 30 most recent completed bills"}
       </p>
 
       ${isOwner ? `
         <div class="history-summary">
           <div class="history-summary-card">
             <span>Total Completed Bills</span>
-            <strong>${completedOrders.length}</strong>
+            <strong>${allBills.length}</strong>
           </div>
           <div class="history-summary-card">
             <span>Total Recorded Revenue</span>
-            <strong>₹${completedOrders.reduce(
+            <strong>₹${allBills.reduce(
               (sum, bill) => sum + Number(bill.total || 0), 0
             ).toLocaleString("en-IN", {
               minimumFractionDigits: 2
@@ -1249,6 +1574,7 @@ function openPage(page) {
   "waiting",
   "tables",
   "orders",
+  "kot",
   "menu",
   "history"
 ];
@@ -1275,6 +1601,7 @@ function openPage(page) {
     waiting: "Waiting List",
     tables: "Table Management",
     orders: "Orders",
+    kot: "Kitchen KOT",
     billing: "Billing",
     history: "Order History",
     settings: "Settings",
@@ -1290,6 +1617,8 @@ function openPage(page) {
     showTables();
   } else if (page === "orders") {
     showOrders();
+    } else if (page === "kot") {
+  showKOT();
   } else if (page === "billing") {
     showBilling();
   } else if (page === "history") {
@@ -1463,3 +1792,60 @@ function showSettings() {
   document.getElementById("settings-role").textContent =
     "Role: " + (window.currentUserRole || "Not available");
 }
+
+
+window.updateKOTStatus = async function(tableId, foodId, prepared) {
+  const items = tableOrders[tableId] || [];
+
+  const item = items.find(
+    i => i.foodId === foodId
+  );
+
+  if (!item) return;
+
+  item.prepared = prepared;
+
+  await saveOrders(tableId);
+
+  showKOT();
+};
+
+window.showKOT = function() {
+  const activeOrders = Object.entries(tableOrders)
+    .filter(([tableId, items]) =>
+      Array.isArray(items) && items.length > 0
+    )
+    .sort((a, b) => Number(a[0]) - Number(b[0]));
+
+  pageContent.innerHTML = `
+    <section class="page-section">
+      <h2>🍳 Kitchen Order Tickets</h2>
+      <p>Live orders from all restaurant tables</p>
+
+      <div id="kot-orders">
+        ${
+          activeOrders.length
+            ? activeOrders.map(([tableId, items]) => `
+                <div class="settings-card kot-card">
+                  <h3>Table ${safeText(String(tableId))}</h3>
+
+                  ${items.map(item => `
+                    <div class="menu-item">
+                      <div>
+                        <strong>${safeText(item.name)}</strong>
+                        <p>Quantity: ${Number(item.quantity)}</p>
+                      </div>
+
+                      <button onclick="window.updateKOTStatus(${Number(tableId)}, ${Number(item.foodId)}, ${!item.prepared})">
+                        ${item.prepared ? "✓ Prepared" : "Mark Prepared"}
+                      </button>
+                    </div>
+                  `).join("")}
+                </div>
+              `).join("")
+            : "<p>No active kitchen orders right now.</p>"
+        }
+      </div>
+    </section>
+  `;
+};
