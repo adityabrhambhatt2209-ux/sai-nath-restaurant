@@ -1319,11 +1319,24 @@ if (isOwner) {
     }
 
     // Clear active order
-    tableOrders[currentTableId] = [];
-    await saveOrders(currentTableId);
+tableOrders[currentTableId] = [];
 
-    // Make table available
-    await changeTableStatus(currentTableId, "Available");
+try {
+  await saveOrders(currentTableId);
+  console.log("CHECKOUT TEST: Orders cleared successfully.");
+} catch (error) {
+  console.error("CHECKOUT TEST: Order clearing failed:", error);
+  throw error;
+}
+
+// Make table available
+try {
+  await changeTableStatus(currentTableId, "Available");
+  console.log("CHECKOUT TEST: Table updated successfully.");
+} catch (error) {
+  console.error("CHECKOUT TEST: Table update failed:", error);
+  throw error;
+}
 
     renderBilling();
 
