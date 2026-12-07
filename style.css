@@ -201,6 +201,10 @@ body {
   .welcome-card {
     padding: 20px;
   }
+  .sidebar nav button[data-page="kot"] {
+  display: block !important;
+  visibility: visible !important;
+}
 }
 
 /* Page content */
