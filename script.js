@@ -382,8 +382,7 @@ if (unsubscribeCompletedOrders) {
 // Show or hide navigation based on account role
 const ownerOnlyPages = [
   "billing",
-  "sales",
-  "settings"
+  "sales"
 ];
 
 document.querySelectorAll(".sidebar nav button").forEach(button => {
@@ -1576,7 +1575,8 @@ function openPage(page) {
   "orders",
   "kot",
   "menu",
-  "history"
+  "history",
+  "settings"
 ];
 
   // Restrict Staff to operational pages
@@ -1732,6 +1732,34 @@ function showDailySalesReport() {
 }
 
 function showSettings() {
+    // Staff get limited account settings
+  if (window.currentUserRole !== "owner") {
+    pageContent.innerHTML = `
+      <section class="page-section">
+        <h2>Staff Settings</h2>
+        <p>Your account information</p>
+
+        <div class="settings-grid">
+          <div class="settings-card">
+            <h3>👤 Account Information</h3>
+            <p id="settings-email"></p>
+            <p id="settings-role"></p>
+            <p><strong>Authentication:</strong> Firebase</p>
+          </div>
+        </div>
+      </section>
+    `;
+
+    const user = auth.currentUser;
+
+    document.getElementById("settings-email").textContent =
+      "Email: " + (user?.email || "Not available");
+
+    document.getElementById("settings-role").textContent =
+      "Role: Staff";
+
+    return;
+  }
   pageContent.innerHTML = `
     <section class="page-section">
       <h2>Settings & Configuration</h2>
