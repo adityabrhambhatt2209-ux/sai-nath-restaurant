@@ -257,9 +257,15 @@ async function startCompletedOrdersSync() {
     }
 
     // Listen for live history updates
-    const historyQuery = api.query(
+    const historyQuery = isOwner
+  ? api.query(
       historyRef,
       api.orderBy("createdAt", "desc")
+    )
+  : api.query(
+      historyRef,
+      api.orderBy("createdAt", "desc"),
+      api.limit(30)
     );
 
     unsubscribeCompletedOrders = api.onSnapshot(
@@ -291,7 +297,13 @@ if (
         console.log("Completed order history synced.");
       },
       error => {
-        console.error("History sync error:", error);
+        console.error("History sync error details:", {
+  code: error.code,
+  message: error.message,
+  role: window.currentUserRole,
+  user: auth.currentUser?.uid,
+  collection: collectionName
+});
         alert("Could not load completed order history.");
       }
     );
@@ -381,7 +393,6 @@ if (unsubscribeCompletedOrders) {
     startCompletedOrdersSync();
 // Show or hide navigation based on account role
 const ownerOnlyPages = [
-  "billing",
   "sales"
 ];
 
@@ -1215,11 +1226,9 @@ function showBilling() {
   document.getElementById("checkout-button")
     .addEventListener("click", completeCheckout);
 }
-
-
 async function completeCheckout() {
   const currentTableId = Number(selectedTable);
-const items = tableOrders[currentTableId] || [];
+  const items = tableOrders[currentTableId] || [];
 
   if (items.length === 0) {
     alert("There are no items to checkout.");
@@ -1241,33 +1250,40 @@ const items = tableOrders[currentTableId] || [];
   const bill = {
     tableName: table.name,
     items: items.map(item => ({ ...item })),
-    total: total,
+    total,
     date: new Date().toLocaleString(),
     createdAt: new Date().toISOString()
   };
 
+  const isOwner = window.currentUserRole === "owner";
+
   try {
-    // Create a unique bill ID
-    const fullHistoryRef = api.doc(
-      api.collection(db, "restaurants", "sai-nath", "completedOrders")
+    // Create one unique bill ID
+    const recentHistoryRef = api.doc(
+      api.collection(
+        db,
+        "restaurants",
+        "sai-nath",
+        "recentCompletedOrders"
+      )
     );
 
-    const billId = fullHistoryRef.id;
+    const billId = recentHistoryRef.id;
     bill.billId = billId;
 
-    // Save the full bill for the owner
-    await api.setDoc(fullHistoryRef, bill);
-
-    // Save a copy for staff history
-    const recentHistoryRef = api.doc(
-      db,
-      "restaurants",
-      "sai-nath",
-      "recentCompletedOrders",
-      billId
-    );
-
+    // Every staff member and owner saves to recent history
     await api.setDoc(recentHistoryRef, bill);
+
+    // Save every bill to the owner's full history
+const fullHistoryRef = api.doc(
+  db,
+  "restaurants",
+  "sai-nath",
+  "completedOrders",
+  billId
+);
+
+await api.setDoc(fullHistoryRef, bill);
 
     // Keep only the latest 30 staff-visible bills
     const recentCollection = api.collection(
@@ -1286,26 +1302,29 @@ const items = tableOrders[currentTableId] || [];
         )
     );
 
-    const oldBills = sortedBills.slice(30);
+    if (isOwner) {
+  const oldBills = sortedBills.slice(30);
 
-    await Promise.all(
-      oldBills.map(document => api.deleteDoc(document.ref))
-    );
+  await Promise.all(
+    oldBills.map(document => api.deleteDoc(document.ref))
+  );
+}
 
-    // Keep the local copy too
     completedOrders.push(bill);
     saveCompletedOrders();
-if (
-  document.querySelector('[data-page="history"].active')
-) {
-  showOrderHistory();
-}
-    // Clear the active order
-    tableOrders[selectedTable] = [];
-    await saveOrders(selectedTable);
 
-    // Make the table available again
-    await changeTableStatus(selectedTable, "Available");
+    if (
+      document.querySelector('[data-page="history"].active')
+    ) {
+      showOrderHistory();
+    }
+
+    // Clear active order
+    tableOrders[currentTableId] = [];
+    await saveOrders(currentTableId);
+
+    // Make table available
+    await changeTableStatus(currentTableId, "Available");
 
     renderBilling();
 
@@ -1316,6 +1335,7 @@ if (
     alert("Could not save the bill to the cloud. Please try again.");
   }
 }
+
 
 function renderBilling() {
   const items = tableOrders[selectedTable] || [];
@@ -1576,7 +1596,8 @@ function openPage(page) {
   "kot",
   "menu",
   "history",
-  "settings"
+  "settings",
+  "billing"
 ];
 
   // Restrict Staff to operational pages
