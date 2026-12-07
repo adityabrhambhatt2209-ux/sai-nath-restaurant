@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "sai-nath-v2";
+const CACHE_NAME = "sai-nath-v3";
 
 const FILES_TO_CACHE = [
   "./",
@@ -41,11 +41,14 @@ self.addEventListener("fetch", event => {
 
   // Always fetch fresh HTML and JavaScript
   if (
-    url.origin === self.location.origin &&
-    (url.pathname.endsWith(".html") ||
-     url.pathname.endsWith(".js") ||
-     url.pathname.endsWith(".css"))
-  ) {
+  url.origin === self.location.origin &&
+  (
+    event.request.mode === "navigate" ||
+    url.pathname.endsWith(".html") ||
+    url.pathname.endsWith(".js") ||
+    url.pathname.endsWith(".css")
+  )
+) {
     event.respondWith(
       fetch(event.request).then(response => {
         if (response.ok) {
