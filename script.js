@@ -1285,31 +1285,30 @@ const fullHistoryRef = api.doc(
 
 await api.setDoc(fullHistoryRef, bill);
 
-    // Keep only the latest 30 staff-visible bills
-    const recentCollection = api.collection(
-      db,
-      "restaurants",
-      "sai-nath",
-      "recentCompletedOrders"
-    );
+// Only owner performs cleanup of old staff-visible bills
+if (isOwner) {
+  const recentCollection = api.collection(
+    db,
+    "restaurants",
+    "sai-nath",
+    "recentCompletedOrders"
+  );
 
-    const recentSnapshot = await api.getDocs(recentCollection);
+  const recentSnapshot = await api.getDocs(recentCollection);
 
-    const sortedBills = recentSnapshot.docs.sort(
-      (a, b) =>
-        String(b.data().createdAt || "").localeCompare(
-          String(a.data().createdAt || "")
-        )
-    );
+  const sortedBills = recentSnapshot.docs.sort(
+    (a, b) =>
+      String(b.data().createdAt || "").localeCompare(
+        String(a.data().createdAt || "")
+      )
+  );
 
-    if (isOwner) {
   const oldBills = sortedBills.slice(30);
 
   await Promise.all(
     oldBills.map(document => api.deleteDoc(document.ref))
   );
 }
-
     completedOrders.push(bill);
     saveCompletedOrders();
 
