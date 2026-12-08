@@ -723,26 +723,38 @@ function showDashboard() {
   `;
 }
 
+
 // Table Management
 function showTables() {
   pageContent.innerHTML = `
     <section class="page-section">
       <h2>Table Management</h2>
       <div class="table-grid">
-        ${tables.map(table => `
-          <div class="table-card ${table.status === "Available" ? "available" : "occupied"}">
-            <h3>${table.name}</h3>
-            <p>${table.status}</p>
-            <select onchange="changeTableStatus(${table.id}, this.value)">
-              <option value="Available" ${table.status === "Available" ? "selected" : ""}>Available</option>
-              <option value="Occupied" ${table.status === "Occupied" ? "selected" : ""}>Occupied</option>
-            </select>
-          </div>
-        `).join("")}
+        ${tables.map(table => {
+          const hasActiveOrder =
+            Array.isArray(tableOrders[table.id]) &&
+            tableOrders[table.id].length > 0;
+
+          const displayStatus = hasActiveOrder
+            ? "Occupied"
+            : table.status;
+
+          return `
+            <div class="table-card ${displayStatus === "Available" ? "available" : "occupied"}">
+              <h3>${table.name}</h3>
+              <p>${displayStatus}</p>
+              <select onchange="changeTableStatus(${table.id}, this.value)">
+                <option value="Available" ${displayStatus === "Available" ? "selected" : ""}>Available</option>
+                <option value="Occupied" ${displayStatus === "Occupied" ? "selected" : ""}>Occupied</option>
+              </select>
+            </div>
+          `;
+        }).join("")}
       </div>
     </section>
   `;
 }
+
 
 
 
@@ -1871,6 +1883,7 @@ window.updateKOTStatus = async function(tableId, foodId, prepared) {
   showKOT();
 };
 
+
 window.showKOT = function() {
   const activeOrders = Object.entries(tableOrders)
     .filter(([tableId, items]) =>
@@ -1878,10 +1891,47 @@ window.showKOT = function() {
     )
     .sort((a, b) => Number(a[0]) - Number(b[0]));
 
+  // Combine pending quantities across all tables
+  const kitchenSummary = new Map();
+
+  activeOrders.forEach(([tableId, items]) => {
+    items.forEach(item => {
+      if (item.prepared) return;
+
+      const name = String(item.name).trim();
+      const key = name.toLowerCase();
+      const quantity = Number(item.quantity) || 0;
+
+      if (kitchenSummary.has(key)) {
+        kitchenSummary.get(key).quantity += quantity;
+      } else {
+        kitchenSummary.set(key, {
+          name,
+          quantity
+        });
+      }
+    });
+  });
+
+  const summaryHTML = kitchenSummary.size
+    ? Array.from(kitchenSummary.values())
+        .map(item => `
+          <div class="menu-item">
+            <strong>${safeText(item.name)}</strong>
+            <strong>× ${item.quantity}</strong>
+          </div>
+        `).join("")
+    : "<p>All current items are prepared!</p>";
+
   pageContent.innerHTML = `
     <section class="page-section">
       <h2>🍳 Kitchen Order Tickets</h2>
       <p>Live orders from all restaurant tables</p>
+
+      <div class="settings-card">
+        <h3>📋 Kitchen Summary – Total Pending</h3>
+        ${summaryHTML}
+      </div>
 
       <div id="kot-orders">
         ${
@@ -1910,3 +1960,4 @@ window.showKOT = function() {
     </section>
   `;
 };
+
