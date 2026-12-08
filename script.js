@@ -203,7 +203,11 @@ if (
 ) {
   showKOT();
 }
-
+if (
+  document.querySelector('[data-page="tables"].active')
+) {
+  showTables();
+}
         console.log("Orders synced with Firebase.");
       },
       error => {
