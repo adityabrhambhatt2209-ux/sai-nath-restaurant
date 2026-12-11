@@ -953,3 +953,54 @@ button {
   padding: 12px;
   margin: 10px 0;
 }
+
+/* Fix mobile horizontal overflow */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+.app,
+.main-content,
+#page-content,
+.page-section {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .app {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .sidebar {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .main-content {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow-x: hidden;
+  }
+
+  #page-content,
+  .page-section {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  .order-section select {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+}
