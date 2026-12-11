@@ -149,31 +149,7 @@ async function startOrdersSync() {
   try {
     const snapshot = await api.getDocs(ordersRef);
 
-    // Preserve existing local orders if the cloud is empty
-    if (snapshot.empty) {
-      const uploads = Object.entries(tableOrders)
-        .filter(([tableId, items]) =>
-          Array.isArray(items) && items.length > 0
-        )
-        .map(([tableId, items]) =>
-          api.setDoc(
-            api.doc(ordersRef, String(tableId)),
-            {
-              tableId: Number(tableId),
-              tableName:
-                tables.find(t => t.id === Number(tableId))?.name ||
-                `Table ${tableId}`,
-              items: items.map(item => ({
-                ...item,
-                prepared: false
-              })),
-              updatedAt: api.serverTimestamp()
-            }
-          )
-        );
-
-      await Promise.all(uploads);
-    }
+    
 
     unsubscribeOrders = api.onSnapshot(
       ordersRef,
@@ -1045,35 +1021,37 @@ function showOrders() {
   const currentOrder = tableOrders[selectedTable] || [];
 
   pageContent.innerHTML = `
-    <section class="page-section">
-      <h2>Create Table Order</h2>
+  
+<section class="page-section order-section">
+  <h2>Create Table Order</h2>
 
-      <label>Select Table</label>
-      <select id="order-table">
-        ${tables.map(t => `
-          <option value="${t.id}" ${t.id === selectedTable ? "selected" : ""}>
-            ${safeText(t.name)}
-          </option>
-        `).join("")}
-      </select>
+  <label for="order-table">Select Table</label>
+  <select id="order-table" class="order-select">
+    ${tables.map(t => `
+      <option value="${t.id}" ${t.id === selectedTable ? "selected" : ""}>
+        ${safeText(t.name)}
+      </option>
+    `).join("")}
+  </select>
 
-      <h3 style="margin-top:25px">Add Food Item</h3>
+  <h3 style="margin-top:25px">Add Food Item</h3>
 
-      <select id="order-food">
-        ${menu.map(item => `
-          <option value="${item.id}">
-            ${safeText(item.name)} - ₹${Number(item.price).toFixed(2)}
-          </option>
-        `).join("")}
-      </select>
+  <select id="order-food" class="order-select">
+    ${menu.map(item => `
+      <option value="${item.id}">
+        ${safeText(item.name)} - ₹${Number(item.price).toFixed(2)}
+      </option>
+    `).join("")}
+  </select>
 
-      <button onclick="addOrderItem()">Add Item</button>
+  <button onclick="addOrderItem()">Add Item</button>
 
-      <h3 style="margin-top:25px">Current Order</h3>
+  <h3 style="margin-top:25px">Current Order</h3>
 
-      <div id="order-items"></div>
-      <h2 id="order-total">Total: ₹0.00</h2>
-    </section>
+  <div id="order-items"></div>
+  <h2 id="order-total">Total: ₹0.00</h2>
+</section>
+
   `;
 
   document.getElementById("order-table").addEventListener("change", e => {
